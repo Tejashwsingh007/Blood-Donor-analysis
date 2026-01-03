@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bio-Accurate Blood Donation System</title>
+    <!-- Favicon: Using the Logo Icon (Teal Color) -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230d9488' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z'/></svg>">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React and ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f0fdfa; }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .animate-dash {
+            stroke-dasharray: 1000;
+            stroke-dashoffset: 1000;
+            animation: dash 2s ease-out forwards;
+        }
+        @keyframes dash {
+            to {
+                stroke-dashoffset: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+
+        // --- COMPONENTS ---
+
+        const CircularGauge = ({ value, label, subLabel, color, isDeferred }) => {
+            const radius = 80;
+            const circumference = 2 * Math.PI * radius;
+            const strokeDashoffset = circumference - (value / 100) * circumference;
+            
+            return (
+                <div className="relative flex flex-col items-center justify-center p-4">
+                    <svg width="200" height="200" className="transform -rotate-90">
+                        <circle cx="100" cy="100" r={radius} stroke="#e5e7eb" strokeWidth="12" fill="transparent" />
+                        <circle
+                            cx="100" cy="100" r={radius}
+                            stroke={color} strokeWidth="12" fill="transparent"
+                            strokeDasharray={circumference}
+                            strokeDashoffset={strokeDashoffset}
+                            strokeLinecap="round"
+                            className="transition-all duration-1000 ease-out"
+                        />
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                        {isDeferred ? (
+                            <div className="flex flex-col items-center">
+                                <span className="text-3xl font-bold text-gray-400">WAIT</span>
+                                <span className="text-xs font-bold text-blue-500 uppercase mt-1">Recovery Mode</span>
+                            </div>
+                        ) : (
+                            <>
+                                <span className="text-4xl font-bold text-gray-800">{value}%</span>
+                                <span className="text-sm font-medium text-gray-500 uppercase">{label}</span>
+                            </>
+                        )}
+                    </div>
+                    {subLabel && !isDeferred && <p className="text-xs text-gray-400 mt-2">{subLabel}</p>}
+                </div>
+            );
+        };
+
+        const ProjectionChart = ({ currentRecency, frequency, time, minGap }) => {
+            // Bio-Behavioral Trend Analysis
+            const dataPoints = useMemo(() => {
+                const points = [];
+                // UPDATED COEFFICIENTS
+                const intercept = -0.5;
+                const coef_r = -0.4;  // Recency Decay (Still strong)
+                const coef_f = 0.5;   // INCREASED REWARD: Frequency matters more now!
+                const coef_t = -0.05; // DECREASED PENALTY: Time shouldn't hurt loyal donors as much
+
+                // Simulate next 12 months
+                for (let i = 0; i <= 12; i++) {
+                    const simR = currentRecency + i; // Future Recency
+                    
+                    // MEDICAL CHECK: If simulated recency < gap, prob is 0
+                    if (simR < minGap) {
+                        points.push({ month: i, prob: 0, status: 'ineligible' });
+                    } else {
+                        // BEHAVIORAL CHECK: Once eligible, use RFM
+                        const log_odds = intercept + (coef_r * simR) + (coef_f * frequency) + (coef_t * time);
+                        const prob = 1 / (1 + Math.exp(-log_odds));
+                        points.push({ month: i, prob: (prob * 100), status: 'eligible' });
+                    }
+                }
+                return points;
+            }, [currentRecency, frequency, time, minGap]);
+
+            const width = 300;
+            const height = 150;
+            const padding = 20;
+            
+            const pointsStr = dataPoints.map((pt, i) => {
+                const x = padding + (i / 12) * (width - 2 * padding);
+                const y = height - padding - (pt.prob / 100) * (height - 2 * padding);
+                return `${x},${y}`;
+            }).join(' ');
+
+            return (
+                <div className="w-full overflow-hidden">
+                    <h4 className="text-xs font-bold text-gray-500 uppercase mb-2">12-Month Eligibility & Behavior</h4>
+                    <svg viewBox={`0 0 ${width} ${height}`} className="w-full bg-white rounded-xl border border-gray-100 shadow-sm">
+                        {/* Grid */}
+                        {[0, 50, 100].map(val => (
+                            <line key={val} x1={padding} y1={height - padding - (val / 100) * (height - 2 * padding)} x2={width - padding} y2={height - padding - (val / 100) * (height - 2 * padding)} stroke="#f3f4f6" strokeWidth="1" />
+                        ))}
+                        
+                        {/* The Line */}
+                        <polyline fill="none" stroke="#0ea5e9" strokeWidth="3" points={pointsStr} strokeLinecap="round" strokeLinejoin="round" className="animate-dash" />
+                        
+                        {/* Points */}
+                        {dataPoints.map((pt, i) => {
+                             const x = padding + (i / 12) * (width - 2 * padding);
+                             const y = height - padding - (pt.prob / 100) * (height - 2 * padding);
+                             return (
+                                 <circle key={i} cx={x} cy={y} r={pt.status === 'ineligible' ? 3 : 4} fill={pt.status === 'ineligible' ? '#cbd5e1' : '#0ea5e9'} />
+                             );
+                        })}
+                    </svg>
+                    <div className="flex gap-3 justify-center mt-2 text-[10px] text-gray-400">
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-gray-300"></span> Ineligible (Recovery)</span>
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-blue-500"></span> Eligible Zone</span>
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [formData, setFormData] = useState({
+                gender: 'male',
+                recency: '',
+                frequency: '',
+                time: ''
+            });
+
+            const [result, setResult] = useState(null);
+            const [loading, setLoading] = useState(false);
+
+            // Minimum months gap based on biology
+            const minGap = formData.gender === 'male' ? 3 : 4;
+
+            const handleInputChange = (e) => {
+                const { name, value } = e.target;
+                setFormData(prev => ({ ...prev, [name]: value }));
+                setResult(null);
+            };
+
+            const calculatePrediction = () => {
+                setLoading(true);
+                
+                setTimeout(() => {
+                    const R = parseFloat(formData.recency);
+                    const F = parseFloat(formData.frequency);
+                    const T = parseFloat(formData.time);
+
+                    let probability = 0;
+                    let type = "";
+                    let recommendation = "";
+
+                    // --- STEP 1: BIOLOGICAL FILTER (Medical Accuracy) ---
+                    // Men need 3 months (90 days), Women need 4 months (120 days) for red cell recovery
+                    if (R < minGap) {
+                        probability = 0;
+                        type = "deferred";
+                        const monthsLeft = minGap - R;
+                        recommendation = `MEDICAL HOLD: Donor is biologically recovering. They must wait ${monthsLeft} more month(s) before donating again to maintain iron levels.`;
+                    } 
+                    else {
+                        // --- STEP 2: BEHAVIORAL MODEL (RFM) ---
+                        // Only runs if biologically fit
+                        
+                        // FIX: Tuned coefficients to reward high frequency (Gold Donors)
+                        const intercept = -0.5;
+                        const coef_r = -0.4;  
+                        const coef_f = 0.5;  // Increased Frequency Impact (Was 0.2)
+                        const coef_t = -0.05; // Decreased Time Penalty (Was -0.1)
+
+                        const log_odds = intercept + (coef_r * R) + (coef_f * F) + (coef_t * T);
+                        probability = 1 / (1 + Math.exp(-log_odds));
+
+                        if (probability > 0.6) {
+                            type = "positive";
+                            recommendation = "Ideal Donor: Medically fit and behaviorally active. Contact immediately.";
+                        } else if (probability > 0.3) {
+                            type = "neutral";
+                            recommendation = "Eligible but Passive: Medically fit, but requires engagement nurturing.";
+                        } else {
+                            type = "negative";
+                            recommendation = "Lapsed Donor: Medically fit, but has lost the habit. Needs reactivation campaign.";
+                        }
+                    }
+
+                    setResult({
+                        probability: (probability * 100).toFixed(1),
+                        type,
+                        recommendation,
+                        raw: { recency: R, frequency: F, time: T },
+                        minGap // Pass the gap to charts
+                    });
+                    setLoading(false);
+                }, 800);
+            };
+
+            const handleSubmit = (e) => { e.preventDefault(); calculatePrediction(); };
+
+            return (
+                <div className="min-h-screen p-4 md:p-8 flex flex-col items-center text-slate-800">
+                    <header className="w-full max-w-4xl mb-8 flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                            <div className="bg-teal-600 p-2 rounded-lg text-white shadow-lg shadow-teal-200">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+                            </div>
+                            <div>
+                                <h1 className="text-2xl font-bold tracking-tight">Bio-Logic Donor Analytics</h1>
+                                <p className="text-sm text-teal-600 font-medium">Medically Accurate Prediction Model</p>
+                            </div>
+                        </div>
+                    </header>
+
+                    <main className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-12 gap-6">
+                        
+                        {/* INPUT PANEL */}
+                        <div className="md:col-span-5">
+                            <div className="glass-panel p-6 rounded-2xl shadow-sm border-t-4 border-teal-500">
+                                <h2 className="text-lg font-semibold mb-6 text-gray-700">Donor Metrics</h2>
+                                <form onSubmit={handleSubmit} className="space-y-4">
+                                    
+                                    {/* Gender Select - CRITICAL FOR BIOLOGY */}
+                                    <div>
+                                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Biological Sex</label>
+                                        <div className="relative">
+                                            <select 
+                                                name="gender" 
+                                                value={formData.gender}
+                                                onChange={handleInputChange}
+                                                className="w-full p-3 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-none appearance-none font-medium"
+                                            >
+                                                <option value="male">Male (3 Month Gap)</option>
+                                                <option value="female">Female (4 Month Gap)</option>
+                                            </select>
+                                            <div className="absolute right-3 top-3.5 pointer-events-none text-gray-400">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6"/></svg>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Recency (Months Ago)</label>
+                                        <input type="number" name="recency" required min="0" value={formData.recency} onChange={handleInputChange}
+                                            className="w-full p-3 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-none" placeholder="e.g., 3" />
+                                        <p className="text-[10px] text-gray-400 mt-1">Months since last donation.</p>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Frequency</label>
+                                            <input type="number" name="frequency" required min="1" value={formData.frequency} onChange={handleInputChange}
+                                                className="w-full p-3 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-none" placeholder="Total count" />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Time (Total)</label>
+                                            <input type="number" name="time" required min="0" value={formData.time} onChange={handleInputChange}
+                                                className="w-full p-3 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-none" placeholder="Months active" />
+                                        </div>
+                                    </div>
+
+                                    <button type="submit" disabled={loading}
+                                        className="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-3.5 rounded-xl transition-all shadow-lg flex justify-center items-center gap-2 mt-2">
+                                        {loading ? "Analyzing Bio-Data..." : "Analyze Eligibility"}
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+
+                        {/* RESULTS PANEL */}
+                        <div className="md:col-span-7">
+                            {result ? (
+                                <div className="space-y-4 animate-fade-in">
+                                    
+                                    {/* Main Status Card */}
+                                    <div className={`glass-panel p-6 rounded-2xl shadow-sm border-l-8 flex items-center gap-6 ${
+                                        result.type === 'deferred' ? 'border-blue-400 bg-blue-50/50' : 
+                                        result.type === 'positive' ? 'border-green-500' : 
+                                        result.type === 'neutral' ? 'border-yellow-500' : 'border-red-500'
+                                    }`}>
+                                        <div className="flex-shrink-0">
+                                             <CircularGauge 
+                                                value={result.probability} 
+                                                label="Chance" 
+                                                isDeferred={result.type === 'deferred'}
+                                                color={result.type === 'deferred' ? '#60a5fa' : result.type === 'positive' ? '#22c55e' : result.type === 'neutral' ? '#eab308' : '#ef4444'}
+                                            />
+                                        </div>
+                                        <div>
+                                            <h3 className={`text-lg font-bold uppercase tracking-wide mb-1 ${
+                                                result.type === 'deferred' ? 'text-blue-600' : 'text-gray-800'
+                                            }`}>
+                                                {result.type === 'deferred' ? 'Recovery Period' : 'Prediction Result'}
+                                            </h3>
+                                            <p className="text-sm text-gray-600 leading-relaxed font-medium">
+                                                {result.recommendation}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {/* Chart Logic */}
+                                    <div className="glass-panel p-5 rounded-2xl shadow-sm">
+                                        <div className="flex items-center justify-between mb-4">
+                                            <h3 className="font-semibold text-gray-700 text-sm">Future Eligibility Projection</h3>
+                                            <span className="text-xs bg-gray-100 px-2 py-1 rounded text-gray-500">Next 12 Months</span>
+                                        </div>
+                                        <ProjectionChart 
+                                            currentRecency={result.raw.recency} 
+                                            frequency={result.raw.frequency} 
+                                            time={result.raw.time}
+                                            minGap={result.minGap}
+                                        />
+                                    </div>
+                                    
+                                </div>
+                            ) : (
+                                <div className="h-full glass-panel p-8 rounded-2xl border-2 border-dashed border-gray-300 flex flex-col items-center justify-center text-center text-gray-400">
+                                    <svg className="w-12 h-12 mb-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                    <p className="text-sm">Awaiting Donor Metrics...</p>
+                                </div>
+                            )}
+                        </div>
+
+                    </main>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
